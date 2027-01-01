@@ -1,0 +1,5 @@
+Package {
+    name: "delphi_guard"
+    version: "0.1.0"
+    entry: "delphi_guard.main"
+}

@@ -1,0 +1,98 @@
+namespace delphi_guard
+
+priv fn sample(command: str) -> Request {
+    Request {
+        id: "0123456789abcdef"
+        requested_id: "0123456789abcdef"
+        command: command.clone()
+        score: .None
+        outcome: "saved"
+        has_draft: false
+        already_applied: false
+        gaps: 0
+    }
+}
+
+test "job guard separates fit from permission at every score boundary" {
+    let req = sample("draft")
+    req.argument = "resume"
+    assert decide(req).state == "unreviewed"
+    for score in 0..11 {
+        req.score = .Some(score)
+        let d = decide(req)
+        assert !d.allowed && d.reason == "approval_required"
+        if score <= 3 { assert d.fit == "skip" && d.state == "low_fit" }
+        if score >= 4 && score <= 6 { assert d.fit == "maybe" && d.state == "needs_evidence" }
+        if score >= 7 { assert d.fit == "apply" && d.state == "ready_to_draft" }
+    }
+    req.gaps = 1
+    assert decide(req).next_step == "clarify_gaps"
+    req.approved = true
+    assert decide(req).allowed
+    req.has_draft = true
+    assert decide(req).state == "draft_ready"
+    req.score = .Some(11)
+    assert !decide(req).allowed
+}
+
+test "job guard requires repeat confirmation and separately reported outcomes" {
+    let req = sample("plan")
+    assert decide(req).allowed
+    req.already_applied = true
+    assert decide(req).reason == "repeat_confirmation_required"
+    req.repeat = true
+    assert decide(req).allowed
+    req.repeat = false
+    req.command = "outcome"
+    req.argument = "interview"
+    req.reported = true
+    assert !decide(req).allowed
+    req.approved = true
+    req.reported = false
+    assert decide(req).reason == "user_report_required"
+    req.reported = true
+    assert decide(req).allowed
+    req.argument = "submitted"
+    assert !decide(req).allowed
+    req.already_applied = false
+    req.command = "draft"
+    req.argument = "cover-letter"
+    req.outcome = "interview"
+    assert decide(req).state == "follow_up" && !decide(req).allowed
+    req.outcome = "withdrawn"
+    assert decide(req).state == "closed" && !decide(req).allowed
+}
+
+test "job guard permits only explicitly reviewed field preparation" {
+    let req = sample("prepare")
+    assert decide(req).reason == "approval_required"
+    req.approved = true
+    assert decide(req).allowed
+    req.already_applied = true
+    assert decide(req).reason == "repeat_confirmation_required"
+    req.repeat = true
+    assert decide(req).allowed
+    req.argument = "submit"
+    assert !decide(req).allowed
+}
+
+test "job guard denies mismatched records, uploads and submission even with all flags" {
+    let req = sample("show")
+    req.approved = true
+    req.reported = true
+    req.repeat = true
+    req.requested_id = "ffff0000ffff0000"
+    assert !decide(req).allowed
+    req.requested_id = "zzzzzzzzzzzzzzzz"
+    req.id = req.requested_id.clone()
+    assert !decide(req).allowed
+    req.id = "0123456789abcdef"
+    req.requested_id = req.id.clone()
+    for verb in ["upload", "submit", "apply", "fill", "unknown"] {
+        req.command = verb.clone()
+        assert decide(req).reason == "unsupported_command"
+    }
+    req.command = "draft"
+    req.argument = "apply"
+    assert !decide(req).allowed
+}
