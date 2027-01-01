@@ -4,8 +4,10 @@ answers.json
 applied.csv
 usage.csv
 delphi.db
+delphi.db-*
 .venv/
 __pycache__/
 .vncpass
 cover_letters/
 applications/
+agent_drafts/

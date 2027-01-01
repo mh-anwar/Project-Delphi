@@ -1,5 +1,74 @@
 # Project Delphi
 
+## Review jobs with your own Codex session
+
+Open this repository in Codex and use the [Delphi skill](.agents/skills/delphi/SKILL.md).
+[Sign in with ChatGPT](https://developers.openai.com/codex/auth/) to use your plan.
+Your session handles the reasoning and its usage limits still apply. The local commands make
+no model calls and have no fallback to a paid API. You can use them without Telegram,
+a browser installation, API keys or a filled-out profile.
+
+Install PyYAML in a Python 3.10+ environment, then give Codex a request like this one.
+
+> $delphi Find five internships. I built Python tools for our robotics club. Save a fit
+> verdict and the gaps for each role, then draft a cover letter for the strongest match.
+
+You can also paste a posting or a set of form questions. Give the agent only the facts you
+want it to use. It saves separate text drafts and flags questions for you to answer.
+By default you enter the answers yourself. You always handle uploads and submission.
+
+### Optional AgentSurf preparation
+
+With [AgentSurf](https://github.com/mh-anwar/agentsurf) and
+[Yggdrasil](https://github.com/mh-anwar/yggdrasil) already connected to your agent, ask
+`$delphi` to prepare one approved application. The [browser instructions](.agents/skills/delphi/references/agentsurf.md)
+use Yggdrasil's official `sign_in` tool on a dedicated login page in a compatible browser.
+The agent stops on a challenge or missing integration. Keep credentials and codes out of Delphi.
+AgentSurf's shared-browser extension requires a compatible Chromium browser. The skill stays in
+draft mode if the configured browser cannot meet your preferences.
+
+Review the destination and proposed answers before allowing entry. Sites can save as you type.
+For each approved edit the agent sends the original and current field metadata to `prepare`.
+It checks the supplied HTTPS origins and target metadata, then returns at most one AgentSurf
+`fill` or `select` step. The agent must verify the live tab and run that step separately.
+Delphi never starts a browser or performs authentication itself. The agent stops for final review.
+
+### Try the local commands
+
+Run these from the repository root. After setup the fictional posting works offline.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install PyYAML
+.venv/bin/python agent.py track <<'JSON'
+{"company":"Example","title":"Python Intern","url":"https://jobs.example.org/7","description":"Build Python tools"}
+JSON
+.venv/bin/python agent.py list
+```
+
+Use the ID in the result with `show ID`, `review ID`, `draft ID resume`, `draft ID cover-letter`,
+`note ID` or `outcome ID interview`. See `.venv/bin/python agent.py --help` and the skill for stdin examples.
+A review records the reason, gaps and a score out of ten. Scores of 7 and up mean apply,
+4–6 mean maybe, and lower scores mean skip. `plan` checks a snapshot of fields and proposed
+answers without saving them. It holds back prefilled fields, uploads, checkboxes and common
+sensitive questions. The English keyword check can miss unfamiliar wording. Review every
+answer and mark anything sensitive with `leaveToUser: true`.
+
+Only `discover` needs network access. It fetches public internship lists, runs Delphi's filters
+and excludes previously tracked, shown and applied roles. Add `--jobspy` with `python-jobspy`
+installed to include LinkedIn and Indeed. The optional local `profile.yaml` informs filtering and
+keyword ranking. Discovery skips Quercus because that connector uses the bot's model.
+
+Reviews, notes and outcomes live in `delphi.db`. Drafts live in `agent_drafts/`. Both are ignored
+by Git and stored as plain local data. Keep the checkout private and check file permissions
+on existing databases. The review tracker leaves the bot queue and `applied.csv` alone.
+If you also run the Telegram bot, a skip verdict here will **not** stop its automatic applications.
+
+Run the focused offline checks with
+`.venv/bin/python -m unittest test_agent test_draft test_shortlist test_tracker`.
+
+## Telegram bot (separate, uses the Anthropic API)
+
 Every morning 5–10 internships you're qualified for land on your phone. Tap **Apply** and a browser
 fills out the application. Anything it can't answer, it asks you in one message and remembers for next time.
 Or turn on `/auto 8` and it applies to every strong match by itself.
@@ -21,7 +90,7 @@ sources ─► filter ─► rank (Claude) ─► Telegram digest ─► [Apply]
 | Telegram bot, digest schedule, apply queue | `bot.py` |
 | `delphi.db` (seen jobs, settings), `applied.csv` (applications) | `store.py` |
 
-## Setup
+## Telegram setup
 
 ```
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt

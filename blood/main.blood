@@ -1,0 +1,114 @@
+namespace delphi_guard
+
+// Only the adapter creates this envelope. Posting text, notes and form answers
+// are never decoded as instructions or forwarded to this process.
+@derive(std.Json)
+priv struct Request {
+    id: str
+    requested_id: str
+    score: Option<u64>
+    outcome: str
+    already_applied: bool
+    has_draft: bool
+    gaps: u64
+    command: str
+    argument: str = ""
+    approved: bool = false
+    repeat: bool = false
+    reported: bool = false
+}
+
+@derive(std.Json)
+priv struct Decision {
+    state: str
+    fit: str
+    next_step: str
+    allowed: bool
+    reason: str
+}
+
+priv fn valid_id(id: str) -> bool {
+    if id.len() != 16 { return false }
+    for i in 0..16 {
+        let b = id.byte(i)
+        if !(b >= 48 && b <= 57) && !(b >= 97 && b <= 102) { return false }
+    }
+    true
+}
+
+priv fn outcome_valid(value: str) -> bool {
+    value == "saved" || value == "interview" || value == "offer" ||
+        value == "rejected" || value == "withdrawn"
+}
+
+priv fn fit_for(req: Request) -> str {
+    if req.score is .Some(score) {
+        if score > 10 { return "invalid" }
+        if score >= 7 { return "apply" }
+        if score >= 4 { return "maybe" }
+        return "skip"
+    }
+    "unreviewed"
+}
+
+priv fn stage(req: Request, fit: str) -> str {
+    if !valid_id(req.id) || req.id != req.requested_id || !outcome_valid(req.outcome) ||
+        fit == "invalid" { return "invalid" }
+    if req.outcome == "withdrawn" || req.outcome == "rejected" { return "closed" }
+    if req.outcome != "saved" { return "follow_up" }
+    if req.already_applied { return "already_applied" }
+    if req.has_draft { return "draft_ready" }
+    if fit == "unreviewed" { return "unreviewed" }
+    if fit == "skip" { return "low_fit" }
+    if req.gaps > 0 || fit == "maybe" { return "needs_evidence" }
+    "ready_to_draft"
+}
+
+priv fn next_for(state: str) -> str {
+    if state == "invalid" { return "check_job_record" }
+    if state == "closed" || state == "low_fit" { return "no_action" }
+    if state == "already_applied" || state == "follow_up" { return "check_for_updates" }
+    if state == "draft_ready" { return "review_draft" }
+    if state == "unreviewed" { return "review_posting" }
+    if state == "needs_evidence" { return "clarify_gaps" }
+    "ask_before_drafting"
+}
+
+// A fit verdict recommends a next step. It never authorizes a write.
+priv fn refusal(req: Request, state: str) -> str {
+    if state == "invalid" { return "invalid_record" }
+    if req.command == "show" && req.argument.is_empty() { return "" }
+    let draft = req.command == "draft" &&
+        (req.argument == "resume" || req.argument == "cover-letter")
+    let plan = req.command == "plan" && req.argument.is_empty()
+    let prepare = req.command == "prepare" && req.argument.is_empty()
+    let review = req.command == "review" && req.argument.is_empty()
+    let note = req.command == "note" && req.argument.is_empty()
+    let outcome = req.command == "outcome" && outcome_valid(req.argument)
+    if !draft && !plan && !prepare && !review && !note && !outcome { return "unsupported_command" }
+    if !plan && !req.approved { return "approval_required" }
+    if outcome && !req.reported { return "user_report_required" }
+    if (review || draft || plan || prepare) && (req.already_applied || req.outcome != "saved") &&
+        !req.repeat { return "repeat_confirmation_required" }
+    ""
+}
+
+priv fn decide(req: Request) -> Decision {
+    let fit = fit_for(req)
+    let state = stage(req, fit)
+    let next = next_for(state)
+    let reason = refusal(req, state)
+    Decision {
+        allowed: reason.is_empty()
+        state: move state
+        fit: move fit
+        next_step: move next
+        reason: move reason
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let bytes = std.sys.Stdio.read_all_bytes(4096)?
+    let request = std.json.decode<Request>(bytes.to_str()?)?
+    std.sys.Stdio.write_out(std.json.encode(decide(request)))?
+}

@@ -5,7 +5,13 @@ or agent) updates it in the same commit as the work: move items between sections
 
 Status keys: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked (say on what)
 
-## Now: to get it running on this server
+## Local agent workflow
+
+- [x] Review postings from a Codex session with no model calls in Delphi. Search, save fit and gaps,
+      write job-specific drafts, check proposed form answers and track outcomes in SQLite.
+- [ ] Try the local workflow with a real applicant's own evidence and a posting of their choice.
+
+## Now: to get the Telegram bot running on this server
 
 - [ ] Fill `.env` (from `.env.example`): `ANTHROPIC_API_KEY`, `TELEGRAM_BOT_TOKEN`, `WORKDAY_PASSWORD`, optional
       `CANVAS_TOKEN`, `DIGEST_HOUR`, `CONFIRM_BEFORE_SUBMIT`, `COVER_LETTER`, `ANSWER_TIMEOUT_HOURS`.
@@ -15,8 +21,7 @@ Status keys: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked (say
 - [ ] `./deploy.sh` (runs `bot.py --check` first; installs + starts the systemd user service only if it passes).
 - [ ] In Telegram: `/prep`, then `/digest`; tap Apply on one job and watch it through "Submit this?".
 - [ ] After a few good manual runs: `/auto 8` (keep `CONFIRM_BEFORE_SUBMIT=1` until you trust it).
-- [ ] Review and merge PR #1: https://github.com/KrishNalam/Project-Delphi/pull/1 (needs Krish; mh-anwar is read-only
-      upstream, so branches go to the fork `mh-anwar/Project-Delphi` and PR from there).
+- [x] PR #1 merged into main on 2026-11-04.
 
 ## Verify once real keys exist (couldn't be done without them)
 
@@ -35,7 +40,7 @@ Status keys: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked (say
 - [ ] iCIMS (10 live postings): account + iframe-based forms.
 - [ ] LinkedIn-only postings: find the company's own posting (Greenhouse/Lever/Ashby public job APIs by company
       slug). Slug guessing missed 6/6 in a spot check, so it needs a smarter lookup.
-- [ ] Outcome tracking: `/outcome <company> interview|rejected|offer` in a separate column of `applied.csv`.
+- [ ] Expose the local agent tracker’s interview, rejection and offer outcomes in Telegram.
 - [ ] Strip cookie-banner text from `posting_text` before it goes to Claude (cosmetic, a few tokens).
 - [ ] SmartRecruiters: **won't do**. It blocks headless browsers; getting past that would mean evading bot detection.
 
@@ -70,6 +75,10 @@ fixes", "Third review fixes" commits).
 
 ## Log
 
+- 2027-01-01 UTC — Added the AgentSurf preparation step and Yggdrasil sign-in instructions.
+  Verified the offline command contract and rejection paths. Live browser and sign-in remain untested.
+- 2027-01-01 UTC — Added the repository Codex skill and local agent commands. Verified 18 focused
+  offline checks and a synthetic walkthrough. No live sources, provider calls, browser or submission.
 - 2026-10-29: 30 commits on `improvements`, PR #1 opened from the fork. Live verification scripts lived in
   `/tmp/delphi-verify` (gone after reboot): `fill_live.py` fills a posting with stubbed answers and screenshots it;
   `e2e.py` runs digest → /auto → apply with a fake Telegram that taps Cancel. Nothing deployed: no secrets on the server.
