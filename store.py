@@ -4,16 +4,24 @@ import json
 import re
 import sqlite3
 import threading
+from contextlib import suppress
 from datetime import date
+from pathlib import Path
 
 from config import ROOT
 
+
 def open_db(path):
+    # Notes can be private. Set permissions at creation, preserving existing installations.
+    if path != ":memory:":
+        with suppress(FileExistsError):
+            Path(path).touch(mode=0o600, exist_ok=False)
     db = sqlite3.connect(path, check_same_thread=False)
     db.executescript("""
     create table if not exists jobs (id text primary key, data text, status text default 'new',
                                      seen_at text default current_timestamp);
     create table if not exists settings (key text primary key, value text);
+    create table if not exists reviews (job_id text primary key, outcome text, data text);
     """)
     if "updated_at" not in [row[1] for row in db.execute("pragma table_info(jobs)")]:  # databases from before /week
         db.execute("alter table jobs add column updated_at text")
@@ -85,6 +93,84 @@ def job_status(job_id):
 def status_counts():
     """{'shown': 12, 'submitted': 3, ...} over every job ever seen."""
     return dict(_run("select status, count(*) from jobs group by status"))
+
+
+# A fit verdict or interview never changes the bot's queue or records a submission.
+OUTCOMES = ("saved", "interview", "rejected", "offer", "withdrawn")
+
+
+def get_review(job_id):
+    with LOCK:
+        row = DB.execute("select outcome, data from reviews where job_id = ?", (job_id,)).fetchone()
+    if not row:
+        return dict(score=None, verdict=None, why="", gaps=[], notes=[], outcome="saved")
+    outcome, data = row
+    return dict(json.loads(data), outcome=outcome)
+
+
+def _edit_review(job_id, *, note=None, **changes):
+    # Serialize read-modify-write across CLI processes, including simultaneous note appends.
+    with LOCK, DB:
+        DB.execute("begin immediate")
+        if not DB.execute("select 1 from jobs where id = ?", (job_id,)).fetchone():
+            raise ValueError("Unknown job")
+        review = get_review(job_id)
+        review.update(changes)
+        if note is not None:
+            review["notes"].append(note)
+        # REPLACE assigns a fresh rowid, so even edits within one second sort correctly.
+        DB.execute("insert or replace into reviews (job_id, outcome, data) values (?, ?, ?)",
+                   (job_id, review.pop("outcome"), json.dumps(review)))
+
+
+def _text(value, field, limit=2000):
+    if not isinstance(value, str) or not 1 <= len(value.strip()) <= limit:
+        raise ValueError(f"{field} must be 1–{limit} characters")
+    return value.strip()
+
+
+def track_job(job):
+    """Pin an existing or new posting without resetting its outcome, notes or bot state."""
+    save_job(job)
+    _edit_review(job["id"])
+
+
+def save_review(job_id, score, why, gaps):
+    if type(score) is not int or not 0 <= score <= 10:
+        raise ValueError("Score must be an integer from 0 to 10")
+    if not isinstance(gaps, list) or len(gaps) > 20:
+        raise ValueError("Gaps must be a list of at most 20 items")
+    verdict = "apply" if score >= 7 else "maybe" if score >= 4 else "skip"
+    _edit_review(job_id, score=score, verdict=verdict, why=_text(why, "Reason"),
+                 gaps=[_text(gap, "Gap", 500) for gap in gaps])
+
+
+def add_note(job_id, text):
+    _edit_review(job_id, note=_text(text, "Note"))
+
+
+def set_outcome(job_id, outcome):
+    if outcome not in OUTCOMES:
+        raise ValueError(f"Outcome must be one of {', '.join(OUTCOMES)}")
+    _edit_review(job_id, outcome=outcome)
+
+
+def list_tracked(limit=20, outcome=None):
+    """Saved jobs in order of their most recent review, note or outcome change."""
+    if type(limit) is not int or not 1 <= limit <= 100:
+        raise ValueError("Limit must be an integer from 1 to 100")
+    if outcome is not None and outcome not in OUTCOMES:
+        raise ValueError(f"Outcome must be one of {', '.join(OUTCOMES)}")
+    rows = _run("select j.data from reviews r join jobs j on j.id = r.job_id "
+                "where (? is null or r.outcome = ?) order by r.rowid desc limit ?", (outcome, outcome, limit))
+    return [json.loads(data) for (data,) in rows]
+
+
+def seen_or_tracked_jobs():
+    """Include every reviewed role, even when it's outside the tracker's most recent page."""
+    rows = _run("select j.data from jobs j left join reviews r on j.id = r.job_id "
+                "where j.status != 'new' or r.job_id is not null")
+    return (json.loads(data) for (data,) in rows)
 
 
 # applied.csv is the source of truth for "did I already apply?". Add rows by hand for
