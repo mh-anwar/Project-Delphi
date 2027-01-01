@@ -12,6 +12,7 @@ import store
 from config import ROOT
 from draft import plan_fields
 from shortlist import discover, valid_url
+from surf import prepare
 
 DRAFTS = ROOT / "agent_drafts"
 
@@ -83,6 +84,8 @@ def run(args):
         return details(track(payload()))
     if args.command == "list":
         return [summary(j) for j in store.list_tracked(args.limit, args.outcome)]
+    if args.command == "prepare":
+        return prepare(payload())
     if args.command == "plan":
         data = payload()
         return plan_fields(data.get("fields"), data.get("answers", []))
@@ -113,6 +116,7 @@ def main():
     listing.add_argument("--outcome", choices=store.OUTCOMES)
     listing.add_argument("--limit", type=int, default=20)
     commands.add_parser("plan", help="Check a JSON form snapshot and proposed answers from stdin")
+    commands.add_parser("prepare", help="Recheck a reviewed field and prepare one AgentSurf step")
     for command, help_text in [
             ("show", "Show the posting, review, notes and draft paths"),
             ("review", "Save fit from JSON on stdin (score 0–10, why, gaps)"),

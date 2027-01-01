@@ -15,7 +15,23 @@ Install PyYAML in a Python 3.10+ environment, then give Codex a request like thi
 
 You can also paste a posting or a set of form questions. Give the agent only the facts you
 want it to use. It saves separate text drafts and flags questions for you to answer.
-You enter answers, upload files and submit the application yourself.
+By default you enter the answers yourself. You always handle uploads and submission.
+
+### Optional AgentSurf preparation
+
+With [AgentSurf](https://github.com/mh-anwar/agentsurf) and
+[Yggdrasil](https://github.com/mh-anwar/yggdrasil) already connected to your agent, ask
+`$delphi` to prepare one approved application. The [browser instructions](.agents/skills/delphi/references/agentsurf.md)
+use Yggdrasil's official `sign_in` tool on a dedicated login page in a compatible browser.
+The agent stops on a challenge or missing integration. Keep credentials and codes out of Delphi.
+AgentSurf's shared-browser extension requires a compatible Chromium browser. The skill stays in
+draft mode if the configured browser cannot meet your preferences.
+
+Review the destination and proposed answers before allowing entry. Sites can save as you type.
+For each approved edit the agent sends the original and current field metadata to `prepare`.
+It checks the supplied HTTPS origins and target metadata, then returns at most one AgentSurf
+`fill` or `select` step. The agent must verify the live tab and run that step separately.
+Delphi never starts a browser or performs authentication itself. The agent stops for final review.
 
 ### Try the local commands
 

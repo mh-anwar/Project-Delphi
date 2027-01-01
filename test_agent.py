@@ -18,7 +18,7 @@ class AgentTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        for module in ("agent", "config", "draft", "filters", "shortlist", "sources", "store"):
+        for module in ("agent", "config", "draft", "filters", "shortlist", "sources", "store", "surf"):
             shutil.copy(Path(__file__).with_name(module + ".py"), self.root)
         # Access would fail even if someone had set API keys on their development machine.
         (self.root / ".env").mkdir()
@@ -87,6 +87,38 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(result["drafts"], [])
         self.assertEqual(result["remaining"][0]["reason"], "protected")
         self.assertNotIn("omit", str(result))
+
+    def surface(self, field, value):
+        return {"origin": "https://jobs.example.org", "current_origin": "https://jobs.example.org",
+                "fields": [field], "current": [field], "answers": [{"index": field["index"], "value": value}]}
+
+    def test_prepare_single_step(self):
+        field = {"type": "textarea", "index": 12, "label": "Why this role?", "filled": False}
+        body = self.surface(field, "I'm interested in tools.")
+        result = self.cli("prepare", data=body)
+        self.assertEqual(result["program"], "fill(12, \"I'm interested in tools.\")")
+        choice = dict(field, type="select-one", label="Team", options=["Tools", "Data"])
+        self.assertEqual(self.cli("prepare", data=self.surface(choice, "Tools")), {"program": 'select(12, "Tools")'})
+
+    def test_prepare_changed_page_or_control(self):
+        field = {"type": "text", "index": 2, "label": "Team", "filled": False}
+        body = self.surface(field, "Tools")
+        for fresh in ([], [dict(field, label="Other")], [dict(field, filled=True)], [dict(field, value="")]):
+            self.cli("prepare", data=dict(body, current=fresh), fails=True)
+        self.cli("prepare", data=dict(body, current_origin="https://other.example.org"), fails=True)
+        for origin in ("http://jobs.example.org", "https://jobs.example.org/path", "https://jobs.example.org?x"):
+            self.cli("prepare", data=dict(body, origin=origin, current_origin=origin), fails=True)
+
+    def test_prepare_refuses_authentication_and_program_syntax(self):
+        field = {"type": "text", "index": 2, "label": "Team", "filled": False}
+        body = self.surface(field, "Tools")
+        for extra in ({"label": "Authenticator code"}, {"type": "password"}):
+            self.cli("prepare", data=dict(body, current=[field, dict(field, index=3, **extra)]), fails=True)
+        for text in ('a"; other()', "a\nb", "${base}", "x\\y"):
+            self.assertIsNone(self.cli("prepare", data=self.surface(field, text))["program"])
+        for extra in ({"type": "file"}, {"type": "checkbox"}, {"label": "Sponsorship"},
+                      {"label": "Email address"}, {"filled": True}):
+            self.assertIsNone(self.cli("prepare", data=self.surface(dict(field, **extra), "skip"))["program"])
 
     def test_bad_input_does_not_record_a_review(self):
         for data in ("{", [], {}, dict(self.posting, url="file:///tmp"), dict(self.posting, locations="ON")):

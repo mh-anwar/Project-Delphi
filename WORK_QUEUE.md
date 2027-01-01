@@ -75,6 +75,8 @@ fixes", "Third review fixes" commits).
 
 ## Log
 
+- 2027-01-01 UTC — Added the AgentSurf preparation step and Yggdrasil sign-in instructions.
+  Verified the offline command contract and rejection paths. Live browser and sign-in remain untested.
 - 2027-01-01 UTC — Added the repository Codex skill and local agent commands. Verified 18 focused
   offline checks and a synthetic walkthrough. No live sources, provider calls, browser or submission.
 - 2026-10-29: 30 commits on `improvements`, PR #1 opened from the fork. Live verification scripts lived in

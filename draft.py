@@ -14,7 +14,8 @@ PERSONAL = re.compile(
     r"eeo|equal opportunity|self identif|demographic|gender|sex|pronoun|race|racial|ethnic|nationality|"
     r"male\b|female\b|non ?binary|prefer not to|decline to|veteran|military|disab|accommodation|religio|"
     r"marital|indigenous|lgbt|birth|dob\b|age\b|years old|(?:over|at least) (?:16|18|21)\b|\d+ or older|"
-    r"password|passcode|pin\b|credential|verification code|one time|otp\b|security question|ssn|sin\b|social security|"
+    r"password|passcode|passphrase|authenticat|mfa\b|2fa\b|sign in|log in|login|pin\b|credential|"
+    r"verification code|one time|otp\b|security question|ssn|sin\b|social security|"
     r"social insurance|passport|tax id|upload|attach)", re.I)
 
 
